@@ -163,6 +163,26 @@ with st.sidebar:
     load_pdf_sample = sc1.button("Sample PDF", width="stretch")
     load_scan_sample = sc2.button("Scanned PNG", width="stretch")
 
+    test_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_invoices")
+    if os.path.isdir(test_dir):
+        test_files = sorted(
+            f for f in os.listdir(test_dir) if f.lower().endswith((".pdf", ".png", ".jpg", ".jpeg"))
+        )
+        if test_files:
+            with st.expander("Download Fake Test Files"):
+                for tf in test_files:
+                    tpath = os.path.join(test_dir, tf)
+                    mime = "application/pdf" if tf.lower().endswith(".pdf") else "image/png"
+                    with open(tpath, "rb") as fh:
+                        st.download_button(
+                            label=f"⬇ {tf}",
+                            data=fh.read(),
+                            file_name=tf,
+                            mime=mime,
+                            width="stretch",
+                            key=f"dl_sample_{tf}",
+                        )
+
     st.divider()
     st.markdown("### OCR Settings")
 
