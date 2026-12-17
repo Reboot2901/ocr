@@ -50,5 +50,6 @@ if errorlevel 1 (
 
 echo.
 echo Starting InvoiceLens OCR Streamlit app...
+if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
 ".venv\Scripts\python.exe" -m streamlit run app.py
 pause
