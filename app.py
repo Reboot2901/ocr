@@ -688,18 +688,18 @@ if not active_doc:
         st.rerun()
     st.stop()
 
-# Underlined Top Navigation Bar (Documents | Analytics)
+# Clean Segmented Top Navigation Bar (Documents | Analytics)
 view_options = ["Documents", "Analytics"]
 if st.session_state.main_view not in view_options:
     st.session_state.main_view = "Documents"
 
-selected_view = st.radio(
+selected_view = st.segmented_control(
     "Workspace View",
     options=view_options,
-    horizontal=True,
+    selection_mode="single",
     label_visibility="collapsed",
     key="main_view",
-)
+) or "Documents"
 
 if selected_view == "Analytics":
     all_loaded_docs = [st.session_state.docs[did] for did in st.session_state.doc_order]

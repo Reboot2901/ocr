@@ -156,7 +156,7 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
     tax_sum = inv_view["Tax"].sum()
     k3.metric(
         f"Total Tax ({unit_label})",
-        f"{tax_sum:,.2f}" if unit_label != "Mixed" else "Select currency",
+        f"{tax_sum:,.2f}" if unit_label != "Mixed" else "By currency",
     )
     k4.metric("Avg Confidence", f"{inv_view['Confidence'].mean():.1f}%")
 
