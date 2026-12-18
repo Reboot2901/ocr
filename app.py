@@ -21,6 +21,7 @@ if sys.platform == "win32" and hasattr(os, "add_dll_directory"):
 import pandas as pd
 import streamlit as st
 
+from charts import render_analytics_dashboard
 from exporter import build_invoice_dict, export_batch_csv, export_batch_excel, export_single_json
 from invoice_parser import parse_invoice_text, parse_money, validate_invoice
 from ocr_engine import extract_invoice_document
@@ -162,6 +163,7 @@ with st.sidebar:
     sc1, sc2 = st.columns(2)
     load_pdf_sample = sc1.button("Sample PDF", width="stretch")
     load_scan_sample = sc2.button("Scanned PNG", width="stretch")
+    load_batch_demo = st.button("📊 Load All Test Invoices (Charts Demo)", width="stretch")
 
     test_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_invoices")
     if os.path.isdir(test_dir):
@@ -270,6 +272,31 @@ with st.sidebar:
         except Exception as exc:
             st.error(f"Sample Scan error: {exc}")
 
+    if load_batch_demo:
+        demo_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_invoices")
+        if os.path.isdir(demo_dir):
+            demo_files = sorted(
+                f for f in os.listdir(demo_dir) if f.lower().endswith((".pdf", ".png", ".jpg", ".jpeg"))
+            )
+            for df_name in demo_files:
+                dpath = os.path.join(demo_dir, df_name)
+                try:
+                    with open(dpath, "rb") as fh:
+                        b = fh.read()
+                    _process_and_store(
+                        df_name,
+                        b,
+                        ocr_engine=engine_choice,
+                        preprocess_mode=preprocess_mode,
+                        force_ocr=force_ocr,
+                        rotation_deg=rotation_deg,
+                        tesseract_lang=tesseract_lang,
+                    )
+                except Exception as exc:
+                    st.error(f"Demo file {df_name} error: {exc}")
+            st.session_state.main_view = "📊 Analytics & Charts"
+            st.rerun()
+
     # Document Queue
     st.markdown(f"### Processed Invoices ({len(st.session_state.doc_order)})")
     if st.session_state.doc_order:
@@ -351,7 +378,26 @@ if not active_doc:
             "edit fields or line items inline, and export to **JSON**, **CSV**, or **Excel (.xlsx)**."
         )
 
-    st.info("👈 Upload one or more invoice PDFs/images in the left sidebar — or click **Sample PDF** / **Scanned PNG** to test immediately.")
+    st.info("👈 Upload one or more invoice PDFs/images in the left sidebar — or click **Sample PDF**, **Scanned PNG**, or **Load All Test Invoices (Charts Demo)** to test immediately.")
+    st.stop()
+
+# Top-Level View Switcher: Extraction Studio vs. Live Analytics & Charts
+view_options = ["📄 Invoice Extraction Studio", "📊 Analytics & Charts"]
+if "main_view" not in st.session_state:
+    st.session_state.main_view = view_options[0]
+
+selected_view = st.radio(
+    "Workspace View",
+    options=view_options,
+    horizontal=True,
+    label_visibility="collapsed",
+    key="main_view",
+)
+
+if selected_view == "📊 Analytics & Charts":
+    all_loaded_docs = [st.session_state.docs[did] for did in st.session_state.doc_order]
+    st.markdown("### 📊 Invoice Analytics & Charts")
+    render_analytics_dashboard(all_loaded_docs)
     st.stop()
 
 # Header Bar for Active Document
