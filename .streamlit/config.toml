@@ -1,8 +1,8 @@
 [theme]
-primaryColor = "#2563EB"
-backgroundColor = "#F8FAFC"
+primaryColor = "#1C1917"
+backgroundColor = "#F6F5F1"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
+textColor = "#18181B"
 font = "sans serif"
 
 [server]

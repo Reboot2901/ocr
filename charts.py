@@ -1,7 +1,6 @@
 """
-Interactive Altair charts & batch analytics for InvoiceLens OCR (Streamlit).
-Visualizes spend by vendor, subtotal/tax/shipping breakdown, timeline trends,
-top line items, and OCR confidence across all processed invoices.
+Interactive Altair charts & batch analytics for LedgerDesk (Streamlit).
+Uses a restrained editorial financial color palette and clean typography.
 """
 
 from __future__ import annotations
@@ -12,6 +11,39 @@ import pandas as pd
 import streamlit as st
 
 from invoice_parser import parse_money
+
+# Cohesive muted editorial finance palette
+CURRENCY_PALETTE = ["#1C1917", "#0F766E", "#B45309", "#57534E", "#047857", "#7C2D12"]
+COMPONENT_COLORS = ["#1C1917", "#B45309", "#0F766E"]
+METHOD_COLORS = ["#0F766E", "#1C1917", "#B45309", "#57534E"]
+
+
+def _style_chart(chart: alt.Chart) -> alt.Chart:
+    return (
+        chart.configure_view(stroke="#E4E2DC", strokeWidth=1, fill="#FFFFFF")
+        .configure_axis(
+            labelFont="IBM Plex Sans, sans-serif",
+            titleFont="IBM Plex Sans, sans-serif",
+            labelFontSize=11,
+            titleFontSize=11,
+            labelColor="#57534E",
+            titleColor="#78756E",
+            gridColor="#EFECE6",
+            domainColor="#D6D3CB",
+            tickColor="#D6D3CB",
+        )
+        .configure_legend(
+            labelFont="IBM Plex Sans, sans-serif",
+            titleFont="IBM Plex Sans, sans-serif",
+            labelFontSize=11,
+            titleFontSize=11,
+            labelColor="#44403C",
+            titleColor="#78756E",
+            orient="top",
+            direction="horizontal",
+            symbolType="square",
+        )
+    )
 
 
 def _parse_invoice_date(raw: str):
@@ -67,7 +99,7 @@ def build_analytics_dataframes(docs: List[Dict[str, Any]]) -> tuple[pd.DataFrame
             if desc and amt > 0:
                 item_rows.append(
                     {
-                        "Description": desc if len(desc) <= 42 else desc[:39] + "...",
+                        "Description": desc if len(desc) <= 40 else desc[:37] + "...",
                         "Full Description": desc,
                         "Vendor": vendor,
                         "Invoice": inv_no,
@@ -82,27 +114,27 @@ def build_analytics_dataframes(docs: List[Dict[str, Any]]) -> tuple[pd.DataFrame
 
 def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
     if not docs:
-        st.info("Upload one or more invoices (or load sample invoices from the sidebar) to view interactive analytics charts.")
+        st.info("Upload invoices or load the sample batch from the sidebar to view analytics.")
         return
 
     inv_df, items_df = build_analytics_dataframes(docs)
-
-    # Currency filter (important when mixing USD, EUR, INR)
     currencies = sorted(inv_df["Currency"].dropna().unique().tolist())
-    filter_col1, filter_col2 = st.columns([1.4, 2.6])
-    with filter_col1:
+
+    hdr_l, hdr_r = st.columns([2.4, 1.2])
+    with hdr_l:
+        st.markdown('<h2 class="doc-title" style="margin-bottom:2px;">Spend &amp; Extraction Overview</h2>', unsafe_allow_html=True)
+        if len(currencies) > 1:
+            st.caption(f"{len(inv_df)} invoices loaded across {', '.join(currencies)}. Filter by currency for exact totals.")
+        else:
+            st.caption(f"{len(inv_df)} invoices loaded ({currencies[0]}).")
+    with hdr_r:
         selected_currency = st.selectbox(
-            "Filter by Currency",
+            "Currency filter",
             options=["All Currencies"] + currencies,
             index=0,
+            label_visibility="collapsed",
             key="analytics_currency_filter",
         )
-    with filter_col2:
-        if selected_currency == "All Currencies" and len(currencies) > 1:
-            st.caption(
-                f"Showing {len(inv_df)} invoices across {len(currencies)} currencies ({', '.join(currencies)}). "
-                "Select a single currency for exact same-currency totals."
-            )
 
     if selected_currency != "All Currencies":
         inv_view = inv_df[inv_df["Currency"] == selected_currency].copy()
@@ -113,9 +145,9 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
         items_view = items_df.copy()
         unit_label = currencies[0] if len(currencies) == 1 else "Mixed"
 
-    # Top Batch KPIs
+    # KPI Row
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Invoices Analyzed", str(len(inv_view)))
+    k1.metric("Invoices", str(len(inv_view)))
     total_sum = inv_view["Total"].sum()
     k2.metric(
         f"Total Spend ({unit_label})",
@@ -123,30 +155,30 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
     )
     tax_sum = inv_view["Tax"].sum()
     k3.metric(
-        f"Total Tax / GST ({unit_label})",
-        f"{tax_sum:,.2f}" if unit_label != "Mixed" else "Filter currency",
+        f"Total Tax ({unit_label})",
+        f"{tax_sum:,.2f}" if unit_label != "Mixed" else "Select currency",
     )
-    k4.metric("Avg OCR Confidence", f"{inv_view['Confidence'].mean():.1f}%")
+    k4.metric("Avg Confidence", f"{inv_view['Confidence'].mean():.1f}%")
 
     st.write("")
 
-    # Row 1: Spend by Vendor + Financial Component Breakdown
+    # Row 1: Vendor Spend + Component Breakdown
     c1, c2 = st.columns(2, gap="large")
 
     with c1:
-        st.markdown("#### Total Spend by Vendor")
+        st.markdown('<div class="section-kicker">Total Spend by Vendor</div>', unsafe_allow_html=True)
         vendor_agg = (
             inv_view.groupby(["Vendor", "Currency"], as_index=False)
             .agg(Total=("Total", "sum"), Invoices=("Invoice", "count"))
             .sort_values("Total", ascending=False)
         )
-        vendor_chart = (
+        vendor_chart = _style_chart(
             alt.Chart(vendor_agg)
-            .mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5)
+            .mark_bar(cornerRadiusTopRight=3, cornerRadiusBottomRight=3, size=24)
             .encode(
-                x=alt.X("Total:Q", title=f"Total Amount ({unit_label})"),
-                y=alt.Y("Vendor:N", sort="-x", title=None, axis=alt.Axis(labelLimit=180)),
-                color=alt.Color("Currency:N", legend=alt.Legend(orient="top")),
+                x=alt.X("Total:Q", title=f"Amount ({unit_label})"),
+                y=alt.Y("Vendor:N", sort="-x", title=None, axis=alt.Axis(labelLimit=185)),
+                color=alt.Color("Currency:N", scale=alt.Scale(range=CURRENCY_PALETTE), title=None),
                 tooltip=[
                     "Vendor",
                     "Currency",
@@ -154,12 +186,12 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
                     alt.Tooltip("Total:Q", format=",.2f", title="Total Spend"),
                 ],
             )
-            .properties(height=max(220, len(vendor_agg) * 44))
+            .properties(height=max(220, len(vendor_agg) * 46))
         )
         st.altair_chart(vendor_chart, width="stretch")
 
     with c2:
-        st.markdown("#### Subtotal vs. Tax vs. Shipping Breakdown")
+        st.markdown('<div class="section-kicker">Subtotal, Tax &amp; Shipping</div>', unsafe_allow_html=True)
         melted = inv_view.melt(
             id_vars=["Invoice", "Vendor", "Currency"],
             value_vars=["Subtotal", "Tax", "Shipping"],
@@ -168,19 +200,16 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
         )
         melted = melted[melted["Amount"] > 0]
         if not melted.empty:
-            breakdown_chart = (
+            breakdown_chart = _style_chart(
                 alt.Chart(melted)
-                .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+                .mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2, size=34)
                 .encode(
-                    x=alt.X("Invoice:N", title="Invoice", axis=alt.Axis(labelAngle=-20)),
+                    x=alt.X("Invoice:N", title=None, axis=alt.Axis(labelAngle=-18)),
                     y=alt.Y("Amount:Q", title=f"Amount ({unit_label})"),
                     color=alt.Color(
                         "Component:N",
-                        scale=alt.Scale(
-                            domain=["Subtotal", "Tax", "Shipping"],
-                            range=["#2563EB", "#F59E0B", "#10B981"],
-                        ),
-                        legend=alt.Legend(orient="top"),
+                        scale=alt.Scale(domain=["Subtotal", "Tax", "Shipping"], range=COMPONENT_COLORS),
+                        title=None,
                     ),
                     tooltip=[
                         "Invoice",
@@ -190,30 +219,30 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
                         alt.Tooltip("Amount:Q", format=",.2f"),
                     ],
                 )
-                .properties(height=max(220, len(inv_view) * 32))
+                .properties(height=max(220, len(inv_view) * 34))
             )
             st.altair_chart(breakdown_chart, width="stretch")
         else:
-            st.info("No subtotal/tax figures detected yet for breakdown chart.")
+            st.caption("No subtotal or tax values available.")
 
     st.write("")
 
-    # Row 2: Top Line Items + OCR Confidence by Document
+    # Row 2: Top Line Items + OCR Confidence
     c3, c4 = st.columns(2, gap="large")
 
     with c3:
-        st.markdown("#### Top Line Items by Spend")
+        st.markdown('<div class="section-kicker">Top Line Items</div>', unsafe_allow_html=True)
         if not items_view.empty:
-            top_items = items_view.sort_values("Amount", ascending=False).head(10)
-            items_chart = (
+            top_items = items_view.sort_values("Amount", ascending=False).head(8)
+            items_chart = _style_chart(
                 alt.Chart(top_items)
-                .mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5)
+                .mark_bar(cornerRadiusTopRight=3, cornerRadiusBottomRight=3, size=18)
                 .encode(
-                    x=alt.X("Amount:Q", title=f"Line Amount ({unit_label})"),
+                    x=alt.X("Amount:Q", title=f"Line Total ({unit_label})"),
                     y=alt.Y("Description:N", sort="-x", title=None, axis=alt.Axis(labelLimit=200)),
-                    color=alt.Color("Currency:N", legend=alt.Legend(orient="top")),
+                    color=alt.Color("Currency:N", scale=alt.Scale(range=CURRENCY_PALETTE), title=None),
                     tooltip=[
-                        alt.Tooltip("Full Description:N", title="Item"),
+                        alt.Tooltip("Full Description:N", title="Description"),
                         "Vendor",
                         "Invoice",
                         "Currency",
@@ -225,17 +254,17 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
             )
             st.altair_chart(items_chart, width="stretch")
         else:
-            st.info("No line items extracted yet.")
+            st.caption("No line items extracted yet.")
 
     with c4:
-        st.markdown("#### OCR Confidence & Extraction Method")
+        st.markdown('<div class="section-kicker">OCR Confidence by Document</div>', unsafe_allow_html=True)
         conf_bars = (
             alt.Chart(inv_view)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+            .mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2, size=34)
             .encode(
-                x=alt.X("Invoice:N", title="Invoice", axis=alt.Axis(labelAngle=-20)),
+                x=alt.X("Invoice:N", title=None, axis=alt.Axis(labelAngle=-18)),
                 y=alt.Y("Confidence:Q", title="Confidence (%)", scale=alt.Scale(domain=[0, 105])),
-                color=alt.Color("Method:N", legend=alt.Legend(orient="top")),
+                color=alt.Color("Method:N", scale=alt.Scale(range=METHOD_COLORS), title=None),
                 tooltip=[
                     "File",
                     "Invoice",
@@ -247,23 +276,23 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
         )
         threshold_rule = (
             alt.Chart(pd.DataFrame({"y": [85]}))
-            .mark_rule(color="#059669", strokeDash=[5, 4], strokeWidth=1.5)
+            .mark_rule(color="#0F766E", strokeDash=[4, 4], strokeWidth=1.5)
             .encode(y="y:Q")
         )
-        st.altair_chart((conf_bars + threshold_rule).properties(height=260), width="stretch")
+        st.altair_chart(_style_chart((conf_bars + threshold_rule).properties(height=255)), width="stretch")
 
-    # Row 3: Spend Timeline (when dates exist)
+    # Row 3: Spend Timeline
     dated = inv_view.dropna(subset=["Date"]).sort_values("Date")
     if len(dated) >= 1:
         st.write("")
-        st.markdown("#### Invoice Totals Over Time")
-        timeline = (
+        st.markdown('<div class="section-kicker">Invoice Totals by Date</div>', unsafe_allow_html=True)
+        timeline = _style_chart(
             alt.Chart(dated)
-            .mark_line(point=alt.OverlayMarkDef(size=75, filled=True), strokeWidth=2.5)
+            .mark_line(point=alt.OverlayMarkDef(size=65, filled=True), strokeWidth=2)
             .encode(
-                x=alt.X("Date:T", title="Invoice Date"),
+                x=alt.X("Date:T", title=None),
                 y=alt.Y("Total:Q", title=f"Grand Total ({unit_label})"),
-                color=alt.Color("Currency:N", legend=alt.Legend(orient="top")),
+                color=alt.Color("Currency:N", scale=alt.Scale(range=CURRENCY_PALETTE), title=None),
                 tooltip=[
                     alt.Tooltip("Date:T", format="%Y-%m-%d"),
                     "Vendor",
@@ -272,12 +301,11 @@ def render_analytics_dashboard(docs: List[Dict[str, Any]]) -> None:
                     alt.Tooltip("Total:Q", format=",.2f"),
                 ],
             )
-            .properties(height=240)
+            .properties(height=230)
         )
         st.altair_chart(timeline, width="stretch")
 
-    # Summary Table
-    with st.expander("View Aggregated Invoice Table"):
+    with st.expander("Ledger summary table"):
         display_cols = ["Invoice", "Vendor", "Date", "Currency", "Subtotal", "Tax", "Shipping", "Discount", "Total", "Confidence", "Method"]
         tbl = inv_view[display_cols].copy()
         tbl["Date"] = tbl["Date"].dt.strftime("%Y-%m-%d").fillna("")
